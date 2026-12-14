@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
+import type { JsonBackupResult } from '~/components/JsonBackupModal.vue'
 import type { PngExportResult } from '~/components/PngExportModal.vue'
 import type { ChartState, CropTarget, ImageCropConfig } from '~/types/chart'
 import { renderChartToCanvas } from '~/utils/canvasRenderer'
 import { createDefaultChartState, createDefaultRow, getNextParticipantName } from '~/utils/defaultState'
+import { copyTextToClipboard, isInAppBrowser } from '~/utils/inAppBrowser'
 import { loadChartFromStorage, saveChartToStorage, serializeChartToJson } from '~/utils/storage'
 
 const state = ref<ChartState>(createDefaultChartState())
@@ -16,6 +18,7 @@ const isHeaderStuck = ref(false)
 const exportScale = ref<1 | 2>(1)
 const isExportingPng = ref(false)
 const pngExportResult = ref<PngExportResult | null>(null)
+const jsonBackupResult = ref<JsonBackupResult | null>(null)
 const saveStatus = ref<'idle' | 'saving' | 'saved'>('idle')
 const statusMessage = ref('')
 const suppressListTransition = ref(false)
@@ -194,6 +197,11 @@ async function exportPng() {
     const offscreen = document.createElement('canvas')
     await renderChartToCanvas(offscreen, state.value, { scale: exportScale.value })
 
+    const dataUrl = offscreen.toDataURL('image/png')
+    if (!dataUrl || dataUrl === 'data:,') {
+      throw new Error('PNG 생성에 실패했습니다.')
+    }
+
     const blob = await new Promise<Blob | null>((resolve) =>
       offscreen.toBlob((b) => resolve(b), 'image/png'),
     )
@@ -208,15 +216,19 @@ async function exportPng() {
 
     const url = URL.createObjectURL(blob)
     const filename = `cross-to-one-${exportScale.value}x-${Date.now()}.png`
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    const inApp = isInAppBrowser()
 
-    pngExportResult.value = { url, filename }
-    showStatus('PNG 저장됨')
+    if (!inApp) {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    }
+
+    pngExportResult.value = { url, dataUrl, filename, isInAppBrowser: inApp }
+    showStatus(inApp ? '이미지 생성됨' : 'PNG 저장됨')
   } catch (err) {
     showStatus(err instanceof Error ? err.message : '내보내기 오류')
   } finally {
@@ -231,18 +243,34 @@ function handlePngModalClose() {
   }
 }
 
-function exportJson() {
+async function exportJson() {
   const json = serializeChartToJson(state.value, true)
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `cross-to-one-${Date.now()}.json`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-  showStatus('JSON 저장됨')
+  const inApp = isInAppBrowser()
+  const supportsDownload = 'download' in HTMLAnchorElement.prototype
+
+  if (inApp || !supportsDownload) {
+    const copied = await copyTextToClipboard(json)
+    jsonBackupResult.value = { json, copied, isInAppBrowser: inApp }
+    showStatus(copied ? '클립보드에 JSON 복사됨' : 'JSON 백업 열림')
+    return
+  }
+
+  try {
+    const blob = new Blob([json], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `cross-to-one-${Date.now()}.json`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    showStatus('JSON 저장됨')
+  } catch {
+    const copied = await copyTextToClipboard(json)
+    jsonBackupResult.value = { json, copied, isInAppBrowser: inApp }
+    showStatus(copied ? '클립보드에 JSON 복사됨' : 'JSON 백업 열림')
+  }
 }
 
 async function importJson(event: Event) {
@@ -460,6 +488,12 @@ async function resetToSample() {
     <PngExportModal
       :export-result="pngExportResult"
       @close="handlePngModalClose"
+    />
+
+    <!-- JSON Backup Modal -->
+    <JsonBackupModal
+      :backup-result="jsonBackupResult"
+      @close="jsonBackupResult = null"
     />
   </div>
 </template>
