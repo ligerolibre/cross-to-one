@@ -1,0 +1,274 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --target-size: 30px;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --target-size: 34px;
+    }
+  }
+
+  html {
+    scroll-padding-top: 7.5rem;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-top: 5rem;
+    }
+  }
+
+  body {
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background-color: #f5f5f4;
+    color: #1c1917;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :where(button, a, select, [role="button"], label:has(> input[type="file"])):focus-visible {
+    outline: 2px solid #1c1917;
+    outline-offset: 2px;
+  }
+}
+
+.target-control {
+  position: relative;
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+}
+
+@media (pointer: coarse) {
+  .target-control::after {
+    content: "";
+    position: absolute;
+    inset-block: -4px;
+    inset-inline: -2px;
+  }
+}
+
+/* State-aware sticky top bar: opaque at rest, translucent when scrolled/stuck */
+.sticky-top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  container-type: scroll-state;
+  container-name: top-bar;
+}
+
+.top-bar-surface {
+  background-color: #f5f5f4;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+@container top-bar scroll-state(stuck: top) {
+  .top-bar-surface {
+    background-color: rgb(245 245 244 / 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 1px 0 rgb(28 25 23 / 0.08);
+  }
+}
+
+.sticky-top-bar.is-stuck .top-bar-surface {
+  background-color: rgb(245 245 244 / 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0 rgb(28 25 23 / 0.08);
+}
+
+/* Prevent underlying page scroll while a native modal dialog is open */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+/* Top-layer entry & exit transitions for native <dialog> */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: scale(0.96) translateY(6px);
+  }
+}
+
+dialog::backdrop {
+  background-color: rgba(28, 25, 23, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]:where(:not([data-closing])) {
+    transform: scale(1) translateY(0);
+  }
+
+  @starting-style {
+    dialog[open]:where(:not([data-closing])) {
+      transform: scale(0.96) translateY(6px);
+    }
+  }
+}
+
+dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(28, 25, 23, 0.48);
+  backdrop-filter: blur(4px);
+}
+
+@starting-style {
+  dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(28, 25, 23, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Accessible pill switch control (enhances <input type="checkbox" switch role="switch">) */
+.switch-control {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 1.875rem;
+  height: 1.125rem;
+  padding: 0.125rem;
+  margin: 0;
+  border-radius: 9999px;
+  background-color: #78716c;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease;
+}
+
+.switch-control::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.16);
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch-control::before {
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.switch-control:checked {
+  background-color: var(--switch-accent, #e11d48);
+}
+
+.switch-control:checked::before {
+  transform: translateX(0.75rem);
+}
+
+.switch-control:focus-visible {
+  outline: 2px solid #1c1917;
+  outline-offset: 2px;
+}
+
+/* Lightweight Vue transitions */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.16s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fade-slide-enter-from,
+.fade-slide-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade-slide-enter-from,
+  .fade-slide-leave-to {
+    transform: translateY(-4px);
+  }
+}
+
+.list-enter-active,
+.row-list-enter-active {
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.list-leave-active,
+.row-list-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.list-enter-from,
+.list-leave-to,
+.row-list-enter-from,
+.row-list-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list-move,
+  .row-list-move {
+    transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .list-enter-from,
+  .row-list-enter-from {
+    transform: scale(0.97) translateY(-4px);
+  }
+
+  .list-leave-to,
+  .row-list-leave-to {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-enter-active,
+  .fade-leave-active,
+  .fade-slide-enter-active,
+  .fade-slide-leave-active,
+  .list-enter-active,
+  .list-leave-active,
+  .row-list-enter-active,
+  .row-list-leave-active {
+    transition-duration: 0.1s;
+  }
+}

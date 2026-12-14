@@ -1,0 +1,64 @@
+const imageCache = new Map<string, Promise<HTMLImageElement>>()
+
+/**
+ * Loads an HTMLImageElement from a URL or data URL with in-memory caching.
+ */
+export function loadImageElement(src: string): Promise<HTMLImageElement> {
+  const cached = imageCache.get(src)
+  if (cached) return cached
+
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = (err) => {
+      imageCache.delete(src)
+      reject(err)
+    }
+    img.src = src
+  })
+
+  imageCache.set(src, promise)
+  return promise
+}
+
+/**
+ * Pre-resizes a user-uploaded image File on the client side to save memory
+ * and returns a compact data URL (max dimension <= maxSize).
+ */
+export async function resizeImageFile(file: File, maxSize = 512): Promise<string> {
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = reject
+      el.src = objectUrl
+    })
+
+    const longestSide = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height)
+    const scale = longestSide > maxSize ? maxSize / longestSide : 1
+    const targetW = Math.max(1, Math.round((img.naturalWidth || img.width) * scale))
+    const targetH = Math.max(1, Math.round((img.naturalHeight || img.height) * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('2D canvas context is unavailable')
+    }
+
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, targetW, targetH)
+
+    // Prefer WebP for smaller memory footprint while preserving alpha; fallback to PNG
+    const webpUrl = canvas.toDataURL('image/webp', 0.9)
+    if (webpUrl.startsWith('data:image/webp')) {
+      return webpUrl
+    }
+    return canvas.toDataURL('image/png')
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
