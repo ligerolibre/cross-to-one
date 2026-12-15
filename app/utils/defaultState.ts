@@ -67,6 +67,7 @@ export function createDefaultChartState(): ChartState {
       highlightColor: '#C2410C',
       connectorStyle: 'solid',
       canvasWidth: 1600,
+      overlapDenseNodes: true,
     },
     rows: [
       {

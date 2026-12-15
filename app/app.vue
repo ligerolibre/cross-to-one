@@ -21,6 +21,7 @@ const pngExportResult = ref<PngExportResult | null>(null)
 const jsonBackupResult = ref<JsonBackupResult | null>(null)
 const saveStatus = ref<'idle' | 'saving' | 'saved'>('idle')
 const statusMessage = ref('')
+const snackbarMessage = ref('')
 const suppressListTransition = ref(false)
 const rowsGroupRef = ref<ComponentPublicInstance | null>(null)
 const rowsTransition = useSmoothListTransition(rowsGroupRef, () => suppressListTransition.value)
@@ -29,6 +30,7 @@ let draggedRowIndex: number | null = null
 let renderTimer: ReturnType<typeof setTimeout> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let statusTimer: ReturnType<typeof setTimeout> | null = null
+let snackbarTimer: ReturnType<typeof setTimeout> | null = null
 let headerObserver: IntersectionObserver | null = null
 let isHydrated = false
 
@@ -37,6 +39,14 @@ function showStatus(msg: string) {
   if (statusTimer) clearTimeout(statusTimer)
   statusTimer = setTimeout(() => {
     statusMessage.value = ''
+  }, 3000)
+}
+
+function showSnackbar(msg: string) {
+  snackbarMessage.value = msg
+  if (snackbarTimer) clearTimeout(snackbarTimer)
+  snackbarTimer = setTimeout(() => {
+    snackbarMessage.value = ''
   }, 3000)
 }
 
@@ -110,6 +120,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   headerObserver?.disconnect()
+  if (snackbarTimer) clearTimeout(snackbarTimer)
   if (pngExportResult.value) {
     URL.revokeObjectURL(pngExportResult.value.url)
   }
@@ -299,7 +310,7 @@ async function resetToSample() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-stone-100 text-stone-900">
+  <div class="flex min-h-screen flex-col bg-stone-100 text-stone-900">
     <div ref="topSentinelRef" class="pointer-events-none -mb-px h-px w-full" aria-hidden="true" />
     <!-- Top Bar -->
     <header class="sticky-top-bar" :class="{ 'is-stuck': isHeaderStuck }">
@@ -412,7 +423,7 @@ async function resetToSample() {
     </header>
 
     <!-- Main 2-Column Workspace -->
-    <main class="mx-auto grid max-w-[1600px] grid-cols-1 gap-6 px-4 pb-10 pt-2 lg:grid-cols-12 lg:px-6">
+    <main class="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-6 px-4 pb-8 pt-2 lg:grid-cols-12 lg:px-6">
       <!-- Left: Editor -->
       <div
         class="space-y-4 lg:col-span-5"
@@ -444,6 +455,7 @@ async function resetToSample() {
               @drag-start="onRowDragStart"
               @drag-over="onRowDragOver"
               @drop="onRowDrop"
+              @limit-reached="showSnackbar"
             />
           </TransitionGroup>
 
@@ -466,7 +478,7 @@ async function resetToSample() {
         :class="activeMobileTab === 'preview' ? 'block' : 'hidden lg:block'"
       >
         <div class="lg:sticky lg:top-20">
-          <div class="overflow-hidden rounded-2xl bg-white p-3 sm:p-4">
+          <div class="overflow-hidden rounded-2xl bg-white p-3 sm:p-4 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:overscroll-y-contain">
             <canvas
               ref="previewCanvasRef"
               class="block h-auto w-full rounded-xl"
@@ -475,6 +487,22 @@ async function resetToSample() {
         </div>
       </div>
     </main>
+
+    <!-- Footer -->
+    <footer class="mx-auto w-full max-w-[1600px] space-y-1 px-4 pb-8 pt-2 text-center text-xs text-stone-500 lg:px-6">
+      <p>@i9bh6님의 템플릿을 참고하였습니다.</p>
+      <p>
+        © 2026 Seoyw ·
+        <a
+          href="https://github.com/ligerolibre/cross-to-one"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline decoration-stone-300 underline-offset-2 transition-colors hover:text-stone-700 hover:decoration-stone-500"
+        >
+          GitHub
+        </a>
+      </p>
+    </footer>
 
     <!-- Image Crop Modal -->
     <ImageCropModal
@@ -495,5 +523,26 @@ async function resetToSample() {
       :backup-result="jsonBackupResult"
       @close="jsonBackupResult = null"
     />
+
+    <!-- Snackbar -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="translate-y-2 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="translate-y-2 opacity-0"
+    >
+      <div
+        v-if="snackbarMessage"
+        role="status"
+        aria-live="polite"
+        class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
+      >
+        <div class="pointer-events-auto flex items-center gap-2 rounded-full bg-stone-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
+          <span>{{ snackbarMessage }}</span>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>

@@ -30,6 +30,12 @@ const connectorOptions: { value: ConnectorStyle; label: string }[] = [
   { value: 'arrow', label: '화살표' },
   { value: 'none', label: '없음' },
 ]
+
+const overlapEnabled = computed(() => state.value.style.overlapDenseNodes !== false)
+
+function toggleOverlapDenseNodes() {
+  state.value.style.overlapDenseNodes = !overlapEnabled.value
+}
 </script>
 
 <template>
@@ -158,6 +164,25 @@ const connectorOptions: { value: ConnectorStyle; label: string }[] = [
           />
           <span>강조</span>
         </label>
+
+        <button
+          type="button"
+          role="switch"
+          :aria-checked="overlapEnabled"
+          class="target-control ml-auto inline-flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs font-medium text-stone-700 transition hover:text-stone-900"
+          @click="toggleOverlapDenseNodes"
+        >
+          <span
+            class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+            :class="overlapEnabled ? 'bg-stone-900' : 'bg-stone-300'"
+          >
+            <span
+              class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform"
+              :class="overlapEnabled ? 'translate-x-4.5' : 'translate-x-1'"
+            />
+          </span>
+          <span>8개 이상 사진 겹침</span>
+        </button>
       </div>
     </div>
   </section>

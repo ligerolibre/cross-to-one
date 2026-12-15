@@ -21,6 +21,7 @@ const emit = defineEmits<{
   dragStart: [index: number]
   dragOver: [index: number]
   drop: [index: number]
+  limitReached: [message: string]
 }>()
 
 const canDrag = ref(false)
@@ -66,7 +67,10 @@ function triggerCrop(node: ChartNode | null, label: string) {
 }
 
 function addNode() {
-  if (props.row.nodes.length >= 12) return
+  if (props.row.nodes.length >= 16) {
+    emit('limitReached', '항목은 한 줄에 최대 16개까지 추가할 수 있습니다.')
+    return
+  }
   nodesTransition.run(() => {
     props.row.nodes.push(createEmptyNode('새 인물 또는 장르', ''))
   })
@@ -269,8 +273,9 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
         <span class="text-xs font-medium text-stone-600">항목</span>
         <button
           type="button"
-          :disabled="row.nodes.length >= 12"
-          class="target-control inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-35"
+          :aria-disabled="row.nodes.length >= 16"
+          class="target-control inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-stone-700 transition"
+          :class="row.nodes.length >= 16 ? 'opacity-40' : 'hover:bg-stone-100 hover:text-stone-900'"
           @click="addNode"
         >
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

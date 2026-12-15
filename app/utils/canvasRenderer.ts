@@ -136,15 +136,24 @@ function drawCircleImageOrFallback(
     borderColor: string
     highlighted: boolean
     highlightColor: string
+    cutoutColor?: string
   },
 ) {
   ctx.save()
+
+  // Background-colored cutout ring to separate overlapping circles cleanly
+  if (options.cutoutColor) {
+    ctx.beginPath()
+    ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2)
+    ctx.fillStyle = options.cutoutColor
+    ctx.fill()
+  }
 
   // Crisp outer accent ring if highlighted
   if (options.highlighted) {
     ctx.save()
     ctx.beginPath()
-    ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2)
+    ctx.arc(cx, cy, radius + (options.cutoutColor ? 6 : 5), 0, Math.PI * 2)
     ctx.strokeStyle = options.highlightColor
     ctx.globalAlpha = 0.32
     ctx.lineWidth = 2
@@ -260,6 +269,7 @@ interface ComputedRowLayout {
   nodes: ChartNode[]
   radius: number
   profileRadius: number
+  isOverlapping: boolean
   positionsX: number[] // [profileX, ...nodeXs]
   circleCenterY: number
   rowHeight: number
@@ -268,6 +278,8 @@ interface ComputedRowLayout {
   profileLines: string[]
   unifiedCommentLines: string[]
 }
+
+const MAX_NODES_PER_ROW = 16
 
 export async function renderChartToCanvas(
   canvas: HTMLCanvasElement,
@@ -280,7 +292,6 @@ export async function renderChartToCanvas(
 
   const scale = options.scale ?? 1
   const width = state.style.canvasWidth || 1600
-  const paddingX = 96
   const paddingTop = 76
   const paddingBottom = 72
 
@@ -325,45 +336,99 @@ export async function renderChartToCanvas(
   const headerTotalH = paddingTop + headerTitleH + headerSubtitleH + 54
 
   // 2. Compute Row Layouts (unified sizing across all rows based on max node count)
+  const maxCount = Math.max(1, ...state.rows.map((r) => Math.min(MAX_NODES_PER_ROW, r.nodes.length)))
+  const shouldOverlap = state.style.overlapDenseNodes !== false && maxCount >= 8
+  const densityRatio =
+    maxCount <= 4 ? 0 : Math.min(1, (maxCount - 4) / (MAX_NODES_PER_ROW - 4))
+  const paddingX = Math.round(96 - densityRatio * 40)
+  const profileEdgeOffset = Math.round(85 - densityRatio * 40)
+  const lastNodeEdgeOffset = Math.round(80 - densityRatio * 38)
+
   const contentWidth = width - paddingX * 2
-  const profileAreaWidth = 170
-  const profileX = paddingX + profileAreaWidth / 2
-  const lastNodeX = width - paddingX - 80
-
-  const maxCount = Math.max(1, ...state.rows.map((r) => Math.min(12, r.nodes.length)))
+  const baseProfileX = paddingX + profileEdgeOffset
+  const baseLastNodeX = width - paddingX - lastNodeEdgeOffset
   const maxRadius = 66
-  const estRadius =
-    maxCount <= 4
-      ? maxRadius
-      : Math.max(
-          30,
-          Math.min(maxRadius, Math.floor((lastNodeX - profileX) / (3.05 + (maxCount - 1) / 0.37))),
-        )
-  const estProfileGap = Math.max(32, Math.round(estRadius * 1.05))
-  const estFirstNodeX = profileX + estRadius * 2 + estProfileGap
-  const estAvailableSpan = Math.max(200, lastNodeX - estFirstNodeX)
-  const estSpacing = maxCount > 1 ? estAvailableSpan / (maxCount - 1) : estAvailableSpan
 
-  const radius =
-    maxCount <= 4 ? maxRadius : Math.max(30, Math.min(maxRadius, Math.floor(estSpacing * 0.37)))
-  const profileRadius = radius
-  const profileGap = Math.max(32, Math.round(radius * 1.05))
-  const firstNodeX = profileX + profileRadius + profileGap + radius
-  const availableSpan = Math.max(200, lastNodeX - firstNodeX)
-  const refSpacing = maxCount > 1 ? availableSpan / (maxCount - 1) : availableSpan
+  let radius: number
+  let profileRadius: number
+  let profileGap: number
+  let profileX: number
+  let firstNodeX: number
+  let lastNodeX: number
+  let availableSpan: number
 
-  const labelMaxW = Math.max(96, Math.min(180, maxCount <= 4 ? 176 : refSpacing * 0.92))
+  if (shouldOverlap) {
+    const overlapT = (maxCount - 8) / (MAX_NODES_PER_ROW - 8)
+    radius = Math.round(58 - overlapT * 8)
+    profileRadius = radius
+    profileGap = Math.max(32, Math.round(radius * 1.05))
+    const baseFirstNodeX = baseProfileX + profileRadius + profileGap + radius
+    const maxSpan = Math.max(200, baseLastNodeX - baseFirstNodeX)
+    const overlapFactor = 0.84 - overlapT * 0.06
+    const desiredSpan = (maxCount - 1) * (radius * 2 * overlapFactor)
+    availableSpan = Math.min(maxSpan, desiredSpan)
+    const extraMargin = Math.max(0, Math.round((maxSpan - availableSpan) / 2))
+    profileX = baseProfileX + extraMargin
+    firstNodeX = profileX + profileRadius + profileGap + radius
+    lastNodeX = firstNodeX + availableSpan
+  } else {
+    profileX = baseProfileX
+    lastNodeX = baseLastNodeX
+    const estRadius =
+      maxCount <= 4
+        ? maxRadius
+        : Math.max(
+            30,
+            Math.min(maxRadius, Math.floor((lastNodeX - profileX) / (3.05 + (maxCount - 1) / 0.37))),
+          )
+    const estProfileGap = Math.max(32, Math.round(estRadius * 1.05))
+    const estFirstNodeX = profileX + estRadius * 2 + estProfileGap
+    const estAvailableSpan = Math.max(200, lastNodeX - estFirstNodeX)
+    const estSpacing = maxCount > 1 ? estAvailableSpan / (maxCount - 1) : estAvailableSpan
+
+    radius =
+      maxCount <= 4 ? maxRadius : Math.max(30, Math.min(maxRadius, Math.floor(estSpacing * 0.37)))
+    profileRadius = radius
+    profileGap = Math.max(32, Math.round(radius * 1.05))
+    firstNodeX = profileX + profileRadius + profileGap + radius
+    availableSpan = Math.max(200, lastNodeX - firstNodeX)
+  }
+
   const profileLabelMaxW = Math.min(150, Math.max(96, (firstNodeX - profileX) * 0.9))
-  const titleFontPx = maxCount <= 5 ? 20 : maxCount <= 8 ? 17 : 15
-  const subFontPx = maxCount <= 5 ? 15 : 13
+  const titleFontPx =
+    shouldOverlap
+      ? maxCount <= 10
+        ? 16
+        : maxCount <= 13
+          ? 14
+          : 13
+      : maxCount <= 5
+        ? 20
+        : maxCount <= 8
+          ? 17
+          : maxCount <= 12
+            ? 15
+            : 14
+  const subFontPx =
+    shouldOverlap
+      ? maxCount <= 10
+        ? 13
+        : 12
+      : maxCount <= 5
+        ? 15
+        : maxCount <= 12
+          ? 13
+          : 12
 
   const rowLayouts: ComputedRowLayout[] = []
   let currentY = headerTotalH
 
   for (const row of state.rows) {
-    const nodes = row.nodes.slice(0, 12)
+    const nodes = row.nodes.slice(0, MAX_NODES_PER_ROW)
     const count = Math.max(1, nodes.length)
     const spacing = count > 1 ? availableSpan / (count - 1) : availableSpan
+    const isOverlapping = count > 1 && spacing < radius * 2
+    const labelMaxW = Math.max(58, Math.min(180, count <= 4 ? 176 : spacing * 0.9))
 
     const positionsX: number[] = [profileX]
     if (count === 1) {
@@ -414,6 +479,7 @@ export async function renderChartToCanvas(
       nodes,
       radius,
       profileRadius,
+      isOverlapping,
       positionsX,
       circleCenterY,
       rowHeight,
@@ -426,7 +492,15 @@ export async function renderChartToCanvas(
     currentY += rowHeight
   }
 
-  const totalHeight = Math.max(480, currentY + paddingBottom)
+  const contentHeight = currentY + paddingBottom
+  const minHeight = Math.round((width * 9) / 16)
+  const totalHeight = Math.max(minHeight, contentHeight)
+  const verticalOffset = totalHeight > contentHeight ? Math.round((totalHeight - contentHeight) / 2) : 0
+  if (verticalOffset > 0) {
+    for (const layout of rowLayouts) {
+      layout.circleCenterY += verticalOffset
+    }
+  }
 
   // 3. Resize canvas with export/DPR scale
   canvas.width = Math.round(width * scale)
@@ -484,7 +558,11 @@ export async function renderChartToCanvas(
     )
 
     for (let i = 0; i < nodes.length - 1; i++) {
-      const connStyle = resolveConnectorStyle(nodes[i]!, state)
+      let connStyle = resolveConnectorStyle(nodes[i]!, state)
+      const gapBetweenCenters = positionsX[i + 2]! - positionsX[i + 1]!
+      if (connStyle === 'arrow' && gapBetweenCenters < radius * 2 + 16) {
+        connStyle = 'solid'
+      }
       const x1 = connStyle === 'solid' ? positionsX[i + 1]! : positionsX[i + 1]! + radius
       const x2 = connStyle === 'solid' ? positionsX[i + 2]! : positionsX[i + 2]! - radius
       drawConnector(ctx, x1, x2, circleCenterY, connStyle, state.style.connectorColor)
@@ -517,10 +595,16 @@ export async function renderChartToCanvas(
       ctx.fillText(line, pX, labelStartY + idx * (titleFontPx * 1.32))
     })
 
-    // Draw Nodes
-    let rowBottomTextY = labelStartY + layout.profileLines.length * (titleFontPx * 1.32)
+    // Draw Node Circles (draw highlighted nodes on top when overlapping)
+    const bgColor = state.style.backgroundColor || '#FAF8F5'
+    const drawOrder = layout.isOverlapping
+      ? [
+          ...nodes.map((node, i) => ({ node, i })).filter(({ node }) => !node.highlighted),
+          ...nodes.map((node, i) => ({ node, i })).filter(({ node }) => node.highlighted),
+        ]
+      : nodes.map((node, i) => ({ node, i }))
 
-    nodes.forEach((node, i) => {
+    for (const { node, i } of drawOrder) {
       const nx = positionsX[i + 1]!
       const nodeImg = node.image?.src ? loadedImages.get(node.image.src) ?? null : null
 
@@ -528,8 +612,15 @@ export async function renderChartToCanvas(
         borderColor: 'rgba(148, 163, 184, 0.45)',
         highlighted: node.highlighted,
         highlightColor: state.style.highlightColor,
+        cutoutColor: layout.isOverlapping ? bgColor : undefined,
       })
+    }
 
+    // Draw Node Labels
+    let rowBottomTextY = labelStartY + layout.profileLines.length * (titleFontPx * 1.32)
+
+    nodes.forEach((node, i) => {
+      const nx = positionsX[i + 1]!
       const tLines = layout.titleLinesPerNode[i] ?? []
       const sLines = layout.subtitleLinesPerNode[i] ?? []
 
