@@ -45,7 +45,9 @@ export interface ChartStyleConfig {
   highlightColor: string
   connectorStyle: ConnectorStyle
   canvasWidth: number
-  overlapDenseNodes?: boolean
+  overlapNodes?: boolean
+  pinFirstNodeToProfile?: boolean
+  alignOverlapRight?: boolean
 }
 
 export interface ChartState {

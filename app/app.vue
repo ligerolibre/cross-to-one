@@ -22,6 +22,7 @@ const jsonBackupResult = ref<JsonBackupResult | null>(null)
 const saveStatus = ref<'idle' | 'saving' | 'saved'>('idle')
 const statusMessage = ref('')
 const snackbarMessage = ref('')
+const snackbarAction = ref<{ label: string; onClick: () => void } | null>(null)
 const suppressListTransition = ref(false)
 const rowsGroupRef = ref<ComponentPublicInstance | null>(null)
 const rowsTransition = useSmoothListTransition(rowsGroupRef, () => suppressListTransition.value)
@@ -42,12 +43,28 @@ function showStatus(msg: string) {
   }, 3000)
 }
 
-function showSnackbar(msg: string) {
+function showSnackbar(msg: string, action?: { label: string; onClick: () => void }) {
   snackbarMessage.value = msg
+  snackbarAction.value = action ?? null
   if (snackbarTimer) clearTimeout(snackbarTimer)
   snackbarTimer = setTimeout(() => {
     snackbarMessage.value = ''
-  }, 3000)
+    snackbarAction.value = null
+  }, action ? 5500 : 3000)
+}
+
+function handleNodeAdded(nodeCount: number) {
+  if (nodeCount >= 8 && state.value.style.overlapNodes !== true) {
+    showSnackbar('항목이 많아졌어요. 사진 겹침을 켜볼까요?', {
+      label: '켜기',
+      onClick: () => {
+        state.value.style.overlapNodes = true
+        snackbarMessage.value = ''
+        snackbarAction.value = null
+        if (snackbarTimer) clearTimeout(snackbarTimer)
+      },
+    })
+  }
 }
 
 async function updatePreviewCanvas() {
@@ -456,6 +473,7 @@ async function resetToSample() {
               @drag-over="onRowDragOver"
               @drop="onRowDrop"
               @limit-reached="showSnackbar"
+              @node-added="handleNodeAdded"
             />
           </TransitionGroup>
 
@@ -539,8 +557,16 @@ async function resetToSample() {
         aria-live="polite"
         class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
       >
-        <div class="pointer-events-auto flex items-center gap-2 rounded-full bg-stone-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
+        <div class="pointer-events-auto flex items-center gap-2.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
           <span>{{ snackbarMessage }}</span>
+          <button
+            v-if="snackbarAction"
+            type="button"
+            class="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-900 transition hover:bg-stone-200"
+            @click="snackbarAction.onClick"
+          >
+            {{ snackbarAction.label }}
+          </button>
         </div>
       </div>
     </Transition>

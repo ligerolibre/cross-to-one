@@ -336,8 +336,14 @@ export async function renderChartToCanvas(
   const headerTotalH = paddingTop + headerTitleH + headerSubtitleH + 54
 
   // 2. Compute Row Layouts (unified sizing across all rows based on max node count)
-  const maxCount = Math.max(1, ...state.rows.map((r) => Math.min(MAX_NODES_PER_ROW, r.nodes.length)))
-  const shouldOverlap = state.style.overlapDenseNodes !== false && maxCount >= 8
+  const overlapEnabled = state.style.overlapNodes === true
+  const pinFirstNodeToProfile = state.style.pinFirstNodeToProfile === true
+  const alignOverlapRight = state.style.alignOverlapRight === true
+  const maxCount = Math.max(
+    1,
+    ...state.rows.map((r) => (overlapEnabled ? r.nodes.length : Math.min(MAX_NODES_PER_ROW, r.nodes.length))),
+  )
+  const shouldOverlap = overlapEnabled && maxCount >= 2
   const densityRatio =
     maxCount <= 4 ? 0 : Math.min(1, (maxCount - 4) / (MAX_NODES_PER_ROW - 4))
   const paddingX = Math.round(96 - densityRatio * 40)
@@ -356,22 +362,20 @@ export async function renderChartToCanvas(
   let firstNodeX: number
   let lastNodeX: number
   let availableSpan: number
+  let overlapStep = 0
 
   if (shouldOverlap) {
-    const overlapT = (maxCount - 8) / (MAX_NODES_PER_ROW - 8)
-    radius = Math.round(58 - overlapT * 8)
+    const overlapT = maxCount <= 4 ? 0 : Math.min(1, (maxCount - 4) / (MAX_NODES_PER_ROW - 4))
+    radius = Math.round(72 - overlapT * 14)
     profileRadius = radius
-    profileGap = Math.max(32, Math.round(radius * 1.05))
-    const baseFirstNodeX = baseProfileX + profileRadius + profileGap + radius
-    const maxSpan = Math.max(200, baseLastNodeX - baseFirstNodeX)
-    const overlapFactor = 0.84 - overlapT * 0.06
-    const desiredSpan = (maxCount - 1) * (radius * 2 * overlapFactor)
-    availableSpan = Math.min(maxSpan, desiredSpan)
-    const extraMargin = Math.max(0, Math.round((maxSpan - availableSpan) / 2))
-    profileX = baseProfileX + extraMargin
+    profileGap = Math.max(18, Math.round(radius * 0.5))
+    profileX = baseProfileX
+    lastNodeX = baseLastNodeX
     firstNodeX = profileX + profileRadius + profileGap + radius
-    lastNodeX = firstNodeX + availableSpan
-  } else {
+    availableSpan = Math.max(200, lastNodeX - firstNodeX)
+    const overlapFactor = 0.78 - overlapT * 0.14
+    overlapStep = radius * 2 * overlapFactor
+  } else if (pinFirstNodeToProfile) {
     profileX = baseProfileX
     lastNodeX = baseLastNodeX
     const estRadius =
@@ -392,16 +396,29 @@ export async function renderChartToCanvas(
     profileGap = Math.max(32, Math.round(radius * 1.05))
     firstNodeX = profileX + profileRadius + profileGap + radius
     availableSpan = Math.max(200, lastNodeX - firstNodeX)
+  } else {
+    profileX = baseProfileX
+    lastNodeX = baseLastNodeX
+    const totalSpan = Math.max(200, lastNodeX - profileX)
+    const estSpacing = totalSpan / maxCount
+    radius =
+      maxCount <= 4 ? maxRadius : Math.max(30, Math.min(maxRadius, Math.floor(estSpacing * 0.37)))
+    profileRadius = radius
+    profileGap = Math.max(32, Math.round(radius * 1.05))
+    firstNodeX = profileX + estSpacing
+    availableSpan = totalSpan
   }
 
   const profileLabelMaxW = Math.min(150, Math.max(96, (firstNodeX - profileX) * 0.9))
   const titleFontPx =
     shouldOverlap
-      ? maxCount <= 10
-        ? 16
-        : maxCount <= 13
-          ? 14
-          : 13
+      ? maxCount <= 6
+        ? 22
+        : maxCount <= 10
+          ? 19
+          : maxCount <= 13
+            ? 17
+            : 16
       : maxCount <= 5
         ? 20
         : maxCount <= 8
@@ -411,9 +428,11 @@ export async function renderChartToCanvas(
             : 14
   const subFontPx =
     shouldOverlap
-      ? maxCount <= 10
-        ? 13
-        : 12
+      ? maxCount <= 6
+        ? 16
+        : maxCount <= 10
+          ? 14
+          : 13
       : maxCount <= 5
         ? 15
         : maxCount <= 12
@@ -424,20 +443,42 @@ export async function renderChartToCanvas(
   let currentY = headerTotalH
 
   for (const row of state.rows) {
-    const nodes = row.nodes.slice(0, MAX_NODES_PER_ROW)
+    const nodes = overlapEnabled ? row.nodes : row.nodes.slice(0, MAX_NODES_PER_ROW)
     const count = Math.max(1, nodes.length)
-    const spacing = count > 1 ? availableSpan / (count - 1) : availableSpan
-    const isOverlapping = count > 1 && spacing < radius * 2
-    const labelMaxW = Math.max(58, Math.min(180, count <= 4 ? 176 : spacing * 0.9))
+    const groupCenterX = (firstNodeX + lastNodeX) / 2
 
     const positionsX: number[] = [profileX]
-    if (count === 1) {
-      positionsX.push((firstNodeX + lastNodeX) / 2)
-    } else {
+    let spacing: number
+    if (shouldOverlap && count > 1) {
+      const rowSpan = Math.min(availableSpan, (count - 1) * overlapStep)
+      spacing = rowSpan / (count - 1)
+      const rowStartX = alignOverlapRight
+        ? lastNodeX - rowSpan
+        : groupCenterX - rowSpan / 2
       for (let i = 0; i < count; i++) {
-        positionsX.push(firstNodeX + i * spacing)
+        positionsX.push(rowStartX + i * spacing)
+      }
+    } else if (pinFirstNodeToProfile) {
+      spacing = count > 1 ? availableSpan / (count - 1) : availableSpan
+      if (count === 1) {
+        positionsX.push(groupCenterX)
+      } else {
+        for (let i = 0; i < count; i++) {
+          positionsX.push(firstNodeX + i * spacing)
+        }
+      }
+    } else {
+      spacing = availableSpan / count
+      for (let i = 0; i < count; i++) {
+        positionsX.push(profileX + (i + 1) * spacing)
       }
     }
+
+    const isOverlapping = count > 1 && spacing < radius * 2
+    const labelMaxW = Math.max(
+      58,
+      Math.min(180, !shouldOverlap && count <= 4 ? 176 : spacing * 0.9),
+    )
 
     ctx.font = `700 ${titleFontPx}px ${FONT_FAMILY}`
     const profileLines = wrapText(ctx, row.profileName || '익명', profileLabelMaxW, 2)
@@ -649,7 +690,9 @@ export async function renderChartToCanvas(
     // Draw Unified Row Comment if enabled
     if (layout.unifiedCommentLines.length > 0) {
       const commentY = rowBottomTextY + 18
-      const boxCenterX = (firstNodeX + lastNodeX) / 2
+      const rowFirstNodeX = positionsX[1] ?? firstNodeX
+      const rowLastNodeX = positionsX[positionsX.length - 1] ?? lastNodeX
+      const boxCenterX = (rowFirstNodeX + rowLastNodeX) / 2
 
       ctx.save()
       ctx.font = `500 17px ${FONT_FAMILY}`

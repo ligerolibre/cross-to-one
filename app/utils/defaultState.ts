@@ -8,7 +8,7 @@ export function createId(prefix = 'id'): string {
 }
 
 export function createEmptyNode(
-  title = '새 인물 또는 장르',
+  title = '',
   subtitle = '',
   connectorAfter: NodeConnectorOverride = 'inherit',
   highlighted = false,
@@ -67,7 +67,9 @@ export function createDefaultChartState(): ChartState {
       highlightColor: '#C2410C',
       connectorStyle: 'solid',
       canvasWidth: 1600,
-      overlapDenseNodes: true,
+      overlapNodes: false,
+      pinFirstNodeToProfile: false,
+      alignOverlapRight: false,
     },
     rows: [
       {

@@ -31,10 +31,21 @@ const connectorOptions: { value: ConnectorStyle; label: string }[] = [
   { value: 'none', label: '없음' },
 ]
 
-const overlapEnabled = computed(() => state.value.style.overlapDenseNodes !== false)
+const overlapEnabled = computed(() => state.value.style.overlapNodes === true)
+const pinFirstNodeToProfile = computed(() => state.value.style.pinFirstNodeToProfile === true)
+const alignOverlapRight = computed(() => state.value.style.alignOverlapRight === true)
+const showAdvanced = ref(false)
 
-function toggleOverlapDenseNodes() {
-  state.value.style.overlapDenseNodes = !overlapEnabled.value
+function toggleOverlapNodes() {
+  state.value.style.overlapNodes = !overlapEnabled.value
+}
+
+function togglePinFirstNodeToProfile() {
+  state.value.style.pinFirstNodeToProfile = !pinFirstNodeToProfile.value
+}
+
+function toggleAlignOverlapRight() {
+  state.value.style.alignOverlapRight = !alignOverlapRight.value
 }
 </script>
 
@@ -47,10 +58,11 @@ function toggleOverlapDenseNodes() {
         </label>
         <textarea
           id="header-title"
-          v-model="state.header.title"
+          :value="state.header.title"
           rows="2"
           placeholder="우리는 어디를 건너&#10;하나가 되었는가"
           class="w-full resize-none rounded-xl bg-stone-100/80 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-500 focus:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+          @input="state.header.title = ($event.target as HTMLTextAreaElement).value"
         />
       </div>
 
@@ -61,10 +73,11 @@ function toggleOverlapDenseNodes() {
           </label>
           <input
             id="header-subtitle"
-            v-model="state.header.subtitle"
+            :value="state.header.subtitle"
             type="text"
             placeholder="부제목 입력"
             class="min-h-10 w-full rounded-xl bg-stone-100/80 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-500 focus:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+            @input="state.header.subtitle = ($event.target as HTMLInputElement).value"
           />
         </div>
 
@@ -74,10 +87,11 @@ function toggleOverlapDenseNodes() {
           </label>
           <input
             id="header-watermark"
-            v-model="state.header.watermark"
+            :value="state.header.watermark"
             type="text"
             placeholder="@handle"
             class="min-h-10 w-full rounded-xl bg-stone-100/80 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-500 focus:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+            @input="state.header.watermark = ($event.target as HTMLInputElement).value"
           />
         </div>
       </div>
@@ -170,7 +184,7 @@ function toggleOverlapDenseNodes() {
           role="switch"
           :aria-checked="overlapEnabled"
           class="target-control ml-auto inline-flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs font-medium text-stone-700 transition hover:text-stone-900"
-          @click="toggleOverlapDenseNodes"
+          @click="toggleOverlapNodes"
         >
           <span
             class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
@@ -181,8 +195,70 @@ function toggleOverlapDenseNodes() {
               :class="overlapEnabled ? 'translate-x-4.5' : 'translate-x-1'"
             />
           </span>
-          <span>8개 이상 사진 겹침</span>
+          <span>사진 겹침</span>
         </button>
+      </div>
+
+      <div class="pt-1">
+        <button
+          type="button"
+          :aria-expanded="showAdvanced"
+          class="target-control inline-flex cursor-pointer items-center gap-1 rounded-lg px-1 py-1 text-xs font-medium text-stone-500 transition hover:text-stone-800"
+          @click="showAdvanced = !showAdvanced"
+        >
+          <span>고급 옵션</span>
+          <svg
+            class="h-3.5 w-3.5 transition-transform"
+            :class="showAdvanced ? 'rotate-180' : ''"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div v-if="showAdvanced" class="mt-1.5 space-y-1.5 rounded-xl bg-stone-50 px-3 py-2">
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="pinFirstNodeToProfile"
+            class="target-control flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left text-xs text-stone-700"
+            @click="togglePinFirstNodeToProfile"
+          >
+            <span>첫 항목을 프로필 앞에 고정</span>
+            <span
+              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+              :class="pinFirstNodeToProfile ? 'bg-stone-900' : 'bg-stone-300'"
+            >
+              <span
+                class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform"
+                :class="pinFirstNodeToProfile ? 'translate-x-4.5' : 'translate-x-1'"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="alignOverlapRight"
+            class="target-control flex w-full cursor-pointer items-center justify-between gap-3 py-1 text-left text-xs text-stone-700"
+            @click="toggleAlignOverlapRight"
+          >
+            <span>겹침 시 오른쪽 끝에 정렬</span>
+            <span
+              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+              :class="alignOverlapRight ? 'bg-stone-900' : 'bg-stone-300'"
+            >
+              <span
+                class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform"
+                :class="alignOverlapRight ? 'translate-x-4.5' : 'translate-x-1'"
+              />
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   </section>

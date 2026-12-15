@@ -22,6 +22,7 @@ const emit = defineEmits<{
   dragOver: [index: number]
   drop: [index: number]
   limitReached: [message: string]
+  nodeAdded: [count: number]
 }>()
 
 const canDrag = ref(false)
@@ -72,8 +73,9 @@ function addNode() {
     return
   }
   nodesTransition.run(() => {
-    props.row.nodes.push(createEmptyNode('새 인물 또는 장르', ''))
+    props.row.nodes.push(createEmptyNode())
   })
+  emit('nodeAdded', props.row.nodes.length)
 }
 
 function removeNode(index: number) {
@@ -204,11 +206,12 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
         </div>
 
         <input
-          v-model="row.profileName"
+          :value="row.profileName"
           type="text"
           aria-label="참여자 이름"
           placeholder="이름"
           class="min-h-10 min-w-0 flex-1 rounded-xl bg-stone-100/80 px-3 py-1.5 text-sm font-semibold text-stone-900 placeholder:text-stone-500 focus:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+          @input="row.profileName = ($event.target as HTMLInputElement).value"
         />
       </div>
 
@@ -258,11 +261,12 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
       <Transition name="fade-slide">
         <input
           v-if="row.useUnifiedComment"
-          v-model="row.unifiedComment"
+          :value="row.unifiedComment"
           type="text"
           aria-label="한 줄 코멘트"
           placeholder="행 하단에 표시할 코멘트"
           class="min-h-10 w-full rounded-xl bg-stone-100/80 px-3 py-1.5 text-xs text-stone-900 placeholder:text-stone-500 focus:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+          @input="row.unifiedComment = ($event.target as HTMLInputElement).value"
         />
       </Transition>
     </div>
@@ -406,20 +410,22 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
 
           <div class="space-y-1.5">
             <input
-              v-model="node.title"
+              :value="node.title"
               type="text"
               :aria-label="`항목 ${nIdx + 1} 제목`"
               placeholder="인물 또는 장르명"
               class="min-h-9 w-full rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-900 placeholder:font-normal placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+              @input="node.title = ($event.target as HTMLInputElement).value"
             />
             <Transition name="fade-slide">
               <input
                 v-if="!row.useUnifiedComment"
-                v-model="node.subtitle"
+                :value="node.subtitle"
                 type="text"
                 :aria-label="`항목 ${nIdx + 1} 보조 문구`"
                 placeholder="보조 문구"
                 class="min-h-9 w-full rounded-lg bg-white px-2.5 py-1.5 text-xs text-stone-700 placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-900/40"
+                @input="node.subtitle = ($event.target as HTMLInputElement).value"
               />
             </Transition>
           </div>
