@@ -1,3 +1,4 @@
+import { toRaw } from 'vue'
 import type { ChartState } from '~/types/chart'
 
 const DB_NAME = 'cross-to-one-db'
@@ -24,41 +25,63 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-export async function saveChartToStorage(state: ChartState): Promise<void> {
-  const payload = JSON.parse(JSON.stringify(state)) as ChartState
+function toPlainData<T>(value: T): T {
+  const raw = toRaw(value)
+  if (Array.isArray(raw)) {
+    return raw.map((item) => toPlainData(item)) as T
+  }
+  if (raw && typeof raw === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, val] of Object.entries(raw)) {
+      out[key] = toPlainData(val)
+    }
+    return out as T
+  }
+  return raw
+}
+
+export async function saveChartToStorage(state: ChartState): Promise<boolean> {
+  const payload = toPlainData(state)
+  let db: IDBDatabase | null = null
   try {
-    const db = await openDB()
+    db = await openDB()
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const tx = db!.transaction(STORE_NAME, 'readwrite')
       const store = tx.objectStore(STORE_NAME)
       store.put(payload, AUTOSAVE_KEY)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'))
     })
-    db.close()
+    return true
   } catch {
     try {
       localStorage.setItem(LOCALSTORAGE_FALLBACK_KEY, JSON.stringify(payload))
+      return true
     } catch {
-      // Ignore quota errors on fallback
+      return false
     }
+  } finally {
+    db?.close()
   }
 }
 
 export async function loadChartFromStorage(): Promise<ChartState | null> {
+  let db: IDBDatabase | null = null
   try {
-    const db = await openDB()
+    db = await openDB()
     const result = await new Promise<ChartState | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly')
+      const tx = db!.transaction(STORE_NAME, 'readonly')
       const store = tx.objectStore(STORE_NAME)
       const req = store.get(AUTOSAVE_KEY)
       req.onsuccess = () => resolve((req.result as ChartState | undefined) ?? null)
       req.onerror = () => reject(req.error)
     })
-    db.close()
     if (result) return result
   } catch {
     // Fallback to localStorage
+  } finally {
+    db?.close()
   }
 
   try {

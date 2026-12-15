@@ -19,7 +19,7 @@ const exportScale = ref<1 | 2>(1)
 const isExportingPng = ref(false)
 const pngExportResult = ref<PngExportResult | null>(null)
 const jsonBackupResult = ref<JsonBackupResult | null>(null)
-const saveStatus = ref<'idle' | 'saving' | 'saved'>('idle')
+const saveStatus = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
 const statusMessage = ref('')
 const snackbarMessage = ref('')
 const snackbarAction = ref<{ label: string; onClick: () => void } | null>(null)
@@ -34,6 +34,7 @@ let statusTimer: ReturnType<typeof setTimeout> | null = null
 let snackbarTimer: ReturnType<typeof setTimeout> | null = null
 let headerObserver: IntersectionObserver | null = null
 let isHydrated = false
+let saveGeneration = 0
 
 function showStatus(msg: string) {
   statusMessage.value = msg
@@ -77,6 +78,38 @@ async function updatePreviewCanvas() {
   await renderChartToCanvas(canvas, state.value, { scale: 1 })
 }
 
+async function flushSave() {
+  if (!isHydrated) return
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  const generation = ++saveGeneration
+  const ok = await saveChartToStorage(state.value)
+  if (generation !== saveGeneration) return
+
+  if (ok) {
+    saveStatus.value = 'saved'
+  } else {
+    saveStatus.value = 'error'
+    showSnackbar('자동 저장에 실패했습니다. JSON 백업을 권장합니다.', {
+      label: '백업',
+      onClick: () => {
+        snackbarMessage.value = ''
+        snackbarAction.value = null
+        if (snackbarTimer) clearTimeout(snackbarTimer)
+        exportJson()
+      },
+    })
+  }
+}
+
+function handleVisibilityOrPageHide(event: Event) {
+  if ((event.type === 'pagehide' || document.visibilityState === 'hidden') && saveTimer !== null) {
+    void flushSave()
+  }
+}
+
 function scheduleRenderAndSave() {
   if (renderTimer) clearTimeout(renderTimer)
   renderTimer = setTimeout(() => {
@@ -85,10 +118,11 @@ function scheduleRenderAndSave() {
 
   if (!isHydrated) return
   saveStatus.value = 'saving'
+  saveGeneration++
   if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(async () => {
-    await saveChartToStorage(state.value)
-    saveStatus.value = 'saved'
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    void flushSave()
   }, 400)
 }
 
@@ -136,11 +170,19 @@ onMounted(async () => {
     await nextTick()
   }
   isHydrated = true
+  window.addEventListener('pagehide', handleVisibilityOrPageHide)
+  document.addEventListener('visibilitychange', handleVisibilityOrPageHide)
   await updatePreviewCanvas()
 })
 
 onBeforeUnmount(() => {
   headerObserver?.disconnect()
+  window.removeEventListener('pagehide', handleVisibilityOrPageHide)
+  document.removeEventListener('visibilitychange', handleVisibilityOrPageHide)
+  if (renderTimer) clearTimeout(renderTimer)
+  if (saveTimer) {
+    void flushSave()
+  }
   if (snackbarTimer) clearTimeout(snackbarTimer)
   if (pngExportResult.value) {
     URL.revokeObjectURL(pngExportResult.value.url)
@@ -382,6 +424,9 @@ async function resetToSample() {
               </span>
               <span v-else-if="saveStatus === 'saving'" key="saving" class="text-xs text-stone-600">
                 저장 중
+              </span>
+              <span v-else-if="saveStatus === 'error'" key="save-error" role="status" class="text-xs font-medium text-amber-700">
+                저장 실패
               </span>
             </Transition>
           </div>

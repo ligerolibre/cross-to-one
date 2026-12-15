@@ -377,16 +377,14 @@ export async function renderChartToCanvas(
   const lastNodeX = width - paddingX - lastNodeEdgeOffset
   const maxRadius = 66
 
+  const hasOverlapRows = rowOverlapFlags.some(Boolean) && overlapMaxCount >= 2
+  const hasNonOverlapRows = rowOverlapFlags.some((flag) => !flag) || overlapMaxCount < 2
+
   // Overlap mode metrics
   const overlapT =
     overlapMaxCount <= 4 ? 0 : Math.min(1, (overlapMaxCount - 4) / (MAX_NODES_PER_ROW - 4))
   const overlapRadius = Math.round(72 - overlapT * 14)
-  const overlapProfileRadius = overlapRadius
-  const overlapProfileGap = Math.max(18, Math.round(overlapRadius * 0.5))
-  const overlapFirstNodeX = profileX + overlapProfileRadius + overlapProfileGap + overlapRadius
-  const overlapAvailableSpan = Math.max(200, lastNodeX - overlapFirstNodeX)
   const overlapFactor = 0.78 - overlapT * 0.14
-  const overlapStep = overlapRadius * 2 * overlapFactor
   const overlapTitleFontPx =
     overlapMaxCount <= 6
       ? 22
@@ -399,7 +397,6 @@ export async function renderChartToCanvas(
 
   // Non-overlap mode metrics
   let nonOverlapRadius: number
-  let nonOverlapProfileRadius: number
   let nonOverlapFirstNodeX: number
   let nonOverlapAvailableSpan: number
 
@@ -424,10 +421,9 @@ export async function renderChartToCanvas(
       nonOverlapMaxCount <= 4
         ? maxRadius
         : Math.max(30, Math.min(maxRadius, Math.floor(estSpacing * 0.37)))
-    nonOverlapProfileRadius = nonOverlapRadius
     const nonOverlapProfileGap = Math.max(32, Math.round(nonOverlapRadius * 1.05))
     nonOverlapFirstNodeX =
-      profileX + nonOverlapProfileRadius + nonOverlapProfileGap + nonOverlapRadius
+      profileX + nonOverlapRadius + nonOverlapProfileGap + nonOverlapRadius
     nonOverlapAvailableSpan = Math.max(200, lastNodeX - nonOverlapFirstNodeX)
   } else {
     const totalSpan = Math.max(200, lastNodeX - profileX)
@@ -436,7 +432,6 @@ export async function renderChartToCanvas(
       nonOverlapMaxCount <= 4
         ? maxRadius
         : Math.max(30, Math.min(maxRadius, Math.floor(estSpacing * 0.37)))
-    nonOverlapProfileRadius = nonOverlapRadius
     nonOverlapFirstNodeX = profileX + estSpacing
     nonOverlapAvailableSpan = totalSpan
   }
@@ -452,6 +447,38 @@ export async function renderChartToCanvas(
   const nonOverlapSubFontPx =
     nonOverlapMaxCount <= 5 ? 15 : nonOverlapMaxCount <= 12 ? 13 : 12
 
+  // Unify image & text sizes across all rows when overlap and non-overlap rows are mixed
+  const radius =
+    hasOverlapRows && hasNonOverlapRows
+      ? Math.min(overlapRadius, nonOverlapRadius)
+      : hasOverlapRows
+        ? overlapRadius
+        : nonOverlapRadius
+  const profileRadius = radius
+  const titleFontPx =
+    hasOverlapRows && hasNonOverlapRows
+      ? Math.min(overlapTitleFontPx, nonOverlapTitleFontPx)
+      : hasOverlapRows
+        ? overlapTitleFontPx
+        : nonOverlapTitleFontPx
+  const subFontPx =
+    hasOverlapRows && hasNonOverlapRows
+      ? Math.min(overlapSubFontPx, nonOverlapSubFontPx)
+      : hasOverlapRows
+        ? overlapSubFontPx
+        : nonOverlapSubFontPx
+
+  const overlapProfileGap = Math.max(18, Math.round(radius * 0.5))
+  const overlapFirstNodeX = profileX + profileRadius + overlapProfileGap + radius
+  const overlapAvailableSpan = Math.max(200, lastNodeX - overlapFirstNodeX)
+  const overlapStep = radius * 2 * overlapFactor
+
+  if (pinFirstNodeToProfile && hasOverlapRows && hasNonOverlapRows) {
+    const unifiedProfileGap = Math.max(32, Math.round(radius * 1.05))
+    nonOverlapFirstNodeX = profileX + profileRadius + unifiedProfileGap + radius
+    nonOverlapAvailableSpan = Math.max(200, lastNodeX - nonOverlapFirstNodeX)
+  }
+
   const rowLayouts: ComputedRowLayout[] = []
   let currentY = headerTotalH
 
@@ -463,12 +490,8 @@ export async function renderChartToCanvas(
     const rowShouldOverlap = rowOverlapEnabled && count >= 2
     const useOverlapMetrics = rowOverlapEnabled && overlapMaxCount >= 2
 
-    const radius = useOverlapMetrics ? overlapRadius : nonOverlapRadius
-    const profileRadius = useOverlapMetrics ? overlapProfileRadius : nonOverlapProfileRadius
     const firstNodeX = useOverlapMetrics ? overlapFirstNodeX : nonOverlapFirstNodeX
     const availableSpan = useOverlapMetrics ? overlapAvailableSpan : nonOverlapAvailableSpan
-    const titleFontPx = useOverlapMetrics ? overlapTitleFontPx : nonOverlapTitleFontPx
-    const subFontPx = useOverlapMetrics ? overlapSubFontPx : nonOverlapSubFontPx
     const profileLabelMaxW = Math.min(150, Math.max(96, (firstNodeX - profileX) * 0.9))
     const groupCenterX = (firstNodeX + lastNodeX) / 2
 
