@@ -271,15 +271,39 @@ function handlePngModalClose() {
   }
 }
 
+async function openJsonBackupModal(
+  json: string,
+  inApp: boolean,
+  reason: JsonBackupResult['reason'],
+) {
+  const copied = await copyTextToClipboard(json)
+  const jsonWithoutImages = serializeChartToJson(state.value, false)
+  jsonBackupResult.value = {
+    json,
+    jsonWithoutImages,
+    copied,
+    isInAppBrowser: inApp,
+    reason,
+  }
+  showStatus(copied ? '클립보드에 JSON 복사됨' : 'JSON 백업 열림')
+}
+
 async function exportJson() {
-  const json = serializeChartToJson(state.value, true)
   const inApp = isInAppBrowser()
   const supportsDownload = 'download' in HTMLAnchorElement.prototype
+  const filename = `cross-to-one-${Date.now()}.json`
+
+  let json: string
+  try {
+    json = serializeChartToJson(state.value, true)
+  } catch {
+    const stripped = serializeChartToJson(state.value, false)
+    await openJsonBackupModal(stripped, inApp, 'error')
+    return
+  }
 
   if (inApp || !supportsDownload) {
-    const copied = await copyTextToClipboard(json)
-    jsonBackupResult.value = { json, copied, isInAppBrowser: inApp }
-    showStatus(copied ? '클립보드에 JSON 복사됨' : 'JSON 백업 열림')
+    await openJsonBackupModal(json, inApp, inApp ? 'in-app' : 'unsupported')
     return
   }
 
@@ -288,16 +312,27 @@ async function exportJson() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `cross-to-one-${Date.now()}.json`
+    link.download = filename
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
     showStatus('JSON 저장됨')
   } catch {
-    const copied = await copyTextToClipboard(json)
-    jsonBackupResult.value = { json, copied, isInAppBrowser: inApp }
-    showStatus(copied ? '클립보드에 JSON 복사됨' : 'JSON 백업 열림')
+    try {
+      const file = new File([json], filename, { type: 'application/json' })
+      if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename })
+        showStatus('JSON 저장됨')
+        return
+      }
+    } catch (shareErr) {
+      if (shareErr instanceof DOMException && shareErr.name === 'AbortError') {
+        return
+      }
+    }
+
+    await openJsonBackupModal(json, inApp, 'error')
   }
 }
 

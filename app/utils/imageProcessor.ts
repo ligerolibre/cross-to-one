@@ -52,11 +52,21 @@ export async function resizeImageFile(file: File, maxSize = 512): Promise<string
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(img, 0, 0, targetW, targetH)
 
-    // Prefer WebP for smaller memory footprint while preserving alpha; fallback to PNG
+    // Prefer WebP for smaller memory footprint while preserving alpha
     const webpUrl = canvas.toDataURL('image/webp', 0.9)
     if (webpUrl.startsWith('data:image/webp')) {
       return webpUrl
     }
+
+    // Fallback to JPEG (e.g., iOS Safari where WebP encoding is unsupported) to avoid huge PNG data URLs
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, targetW, targetH)
+    const jpegUrl = canvas.toDataURL('image/jpeg', 0.85)
+    if (jpegUrl.startsWith('data:image/jpeg')) {
+      return jpegUrl
+    }
+
     return canvas.toDataURL('image/png')
   } finally {
     URL.revokeObjectURL(objectUrl)

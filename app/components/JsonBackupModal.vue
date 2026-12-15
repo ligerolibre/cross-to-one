@@ -3,8 +3,10 @@ import { copyTextToClipboard } from '~/utils/inAppBrowser'
 
 export interface JsonBackupResult {
   json: string
+  jsonWithoutImages?: string
   copied: boolean
   isInAppBrowser: boolean
+  reason?: 'in-app' | 'unsupported' | 'error'
 }
 
 const props = defineProps<{
@@ -17,6 +19,7 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const copied = ref(false)
+const displayJson = ref('')
 let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null
 
 const { openDialog, closeTopLayer, requestClose, handleDialogClose } = useDialogTopLayer(
@@ -32,6 +35,7 @@ watch(
 
     if (nextResult) {
       copied.value = nextResult.copied
+      displayJson.value = nextResult.json
       openDialog()
     } else if (dialog.open) {
       await closeTopLayer(dialog)
@@ -43,9 +47,8 @@ onBeforeUnmount(() => {
   if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer)
 })
 
-async function handleCopy() {
-  if (!props.backupResult) return
-  const ok = await copyTextToClipboard(props.backupResult.json)
+async function copyAndShowFeedback(text: string) {
+  const ok = await copyTextToClipboard(text)
   copied.value = ok
   if (ok) {
     if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer)
@@ -54,6 +57,30 @@ async function handleCopy() {
     }, 2500)
   }
 }
+
+async function handleCopy() {
+  if (!displayJson.value) return
+  await copyAndShowFeedback(displayJson.value)
+}
+
+async function handleCopyWithoutImages() {
+  const stripped = props.backupResult?.jsonWithoutImages
+  if (!stripped) return
+  displayJson.value = stripped
+  await copyAndShowFeedback(stripped)
+}
+
+const hasImageStripOption = computed(() => {
+  const stripped = props.backupResult?.jsonWithoutImages
+  return Boolean(stripped && stripped !== displayJson.value)
+})
+
+const modalDescription = computed(() => {
+  if (props.backupResult?.reason === 'error') {
+    return '파일 다운로드 중 오류가 발생했습니다. 아래 JSON 텍스트를 복사해 저장하거나, 용량이 크다면 이미지를 제외하고 복사해 주세요.'
+  }
+  return '파일 다운로드가 제한된 환경에서는 아래 JSON 텍스트를 복사해 메모장 등에 저장해 주세요.'
+})
 </script>
 
 <template>
@@ -71,7 +98,7 @@ async function handleCopy() {
             {{ copied ? '백업 데이터가 클립보드에 복사되었습니다.' : 'JSON 백업 데이터' }}
           </h1>
           <p class="mt-1 text-xs leading-relaxed text-stone-600">
-            파일 다운로드가 제한된 환경에서는 아래 JSON 텍스트를 복사해 메모장 등에 저장해 주세요.
+            {{ modalDescription }}
           </p>
         </div>
         <button
@@ -91,7 +118,7 @@ async function handleCopy() {
       <div v-if="backupResult" class="mb-4">
         <textarea
           readonly
-          :value="backupResult.json"
+          :value="displayJson"
           aria-label="백업 JSON 데이터"
           rows="6"
           class="w-full resize-none rounded-xl border border-stone-200 bg-stone-50 p-2.5 font-mono text-[11px] leading-relaxed text-stone-800 focus:border-stone-400 focus:outline-none"
@@ -99,7 +126,15 @@ async function handleCopy() {
         />
       </div>
 
-      <div class="flex items-center justify-end gap-2">
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <button
+          v-if="hasImageStripOption"
+          type="button"
+          class="target-control inline-flex items-center justify-center rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-stone-900"
+          @click="handleCopyWithoutImages"
+        >
+          이미지 제외 복사
+        </button>
         <button
           type="button"
           class="target-control inline-flex items-center justify-center rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-stone-900"

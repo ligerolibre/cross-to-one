@@ -71,16 +71,20 @@ export async function loadChartFromStorage(): Promise<ChartState | null> {
 }
 
 export function serializeChartToJson(state: ChartState, includeImages: boolean): string {
-  const clone = JSON.parse(JSON.stringify(state)) as ChartState
-  if (!includeImages) {
-    clone.rows = clone.rows.map((row) => ({
+  if (includeImages) {
+    return JSON.stringify(state)
+  }
+
+  const withoutImages: ChartState = {
+    ...state,
+    rows: state.rows.map((row) => ({
       ...row,
       profileImage: null,
       nodes: row.nodes.map((node) => ({
         ...node,
         image: null,
       })),
-    }))
+    })),
   }
-  return JSON.stringify(clone, null, 2)
+  return JSON.stringify(withoutImages)
 }
