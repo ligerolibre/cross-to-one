@@ -2,6 +2,8 @@ export type ConnectorStyle = 'solid' | 'arrow' | 'none'
 
 export type NodeConnectorOverride = 'inherit' | ConnectorStyle
 
+export type RowOverlapOverride = 'inherit' | 'on' | 'off'
+
 export interface ImageCropConfig {
   /** Resized data URL (<= 512px) or external/object URL */
   src: string
@@ -29,6 +31,7 @@ export interface ChartRow {
   nodes: ChartNode[]
   useUnifiedComment: boolean
   unifiedComment: string
+  overlapNodes?: RowOverlapOverride
 }
 
 export interface ChartHeaderConfig {

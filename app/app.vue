@@ -2,7 +2,7 @@
 import type { ComponentPublicInstance } from 'vue'
 import type { JsonBackupResult } from '~/components/JsonBackupModal.vue'
 import type { PngExportResult } from '~/components/PngExportModal.vue'
-import type { ChartState, CropTarget, ImageCropConfig } from '~/types/chart'
+import type { ChartRow, ChartState, CropTarget, ImageCropConfig } from '~/types/chart'
 import { renderChartToCanvas } from '~/utils/canvasRenderer'
 import { createDefaultChartState, createDefaultRow, getNextParticipantName } from '~/utils/defaultState'
 import { copyTextToClipboard, isInAppBrowser } from '~/utils/inAppBrowser'
@@ -53,12 +53,16 @@ function showSnackbar(msg: string, action?: { label: string; onClick: () => void
   }, action ? 5500 : 3000)
 }
 
-function handleNodeAdded(nodeCount: number) {
-  if (nodeCount >= 8 && state.value.style.overlapNodes !== true) {
+function handleNodeAdded(row: ChartRow, nodeCount: number) {
+  const isRowOverlapOn =
+    row.overlapNodes === 'on' ||
+    (row.overlapNodes !== 'off' && state.value.style.overlapNodes === true)
+
+  if (nodeCount >= 8 && !isRowOverlapOn) {
     showSnackbar('항목이 많아졌어요. 사진 겹침을 켜볼까요?', {
       label: '켜기',
       onClick: () => {
-        state.value.style.overlapNodes = true
+        row.overlapNodes = 'on'
         snackbarMessage.value = ''
         snackbarAction.value = null
         if (snackbarTimer) clearTimeout(snackbarTimer)
@@ -508,7 +512,7 @@ async function resetToSample() {
               @drag-over="onRowDragOver"
               @drop="onRowDrop"
               @limit-reached="showSnackbar"
-              @node-added="handleNodeAdded"
+              @node-added="handleNodeAdded(row, $event)"
             />
           </TransitionGroup>
 

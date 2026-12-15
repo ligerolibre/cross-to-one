@@ -48,6 +48,7 @@ export function createDefaultRow(profileName = '새 참여자'): ChartRow {
     ],
     useUnifiedComment: false,
     unifiedComment: '',
+    overlapNodes: 'inherit',
   }
 }
 
@@ -96,6 +97,7 @@ export function createDefaultChartState(): ChartState {
         ],
         useUnifiedComment: false,
         unifiedComment: '',
+        overlapNodes: 'inherit',
       },
     ],
   }

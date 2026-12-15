@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
-import type { ChartNode, ChartRow, CropTarget, NodeConnectorOverride } from '~/types/chart'
+import type { ChartNode, ChartRow, CropTarget, NodeConnectorOverride, RowOverlapOverride } from '~/types/chart'
 import { createEmptyNode } from '~/utils/defaultState'
 import { resizeImageFile } from '~/utils/imageProcessor'
 import { PLACEHOLDER_BG_COLOR, PLACEHOLDER_ICON_COLOR } from '~/utils/placeholders'
@@ -127,6 +127,12 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
   { value: 'arrow', label: '화살표' },
   { value: 'none', label: '없음' },
 ]
+
+const overlapOptions: { value: RowOverlapOverride; label: string }[] = [
+  { value: 'inherit', label: '기본' },
+  { value: 'on', label: '켜기' },
+  { value: 'off', label: '끄기' },
+]
 </script>
 
 <template>
@@ -252,12 +258,35 @@ const connectorOverrides: { value: NodeConnectorOverride; label: string }[] = [
       </div>
     </div>
 
-    <!-- Unified Comment -->
+    <!-- Row Options: Unified Comment & Overlap -->
     <div class="space-y-2">
-      <label class="target-control inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700">
-        <input v-model="row.useUnifiedComment" type="checkbox" class="h-4 w-4 rounded accent-stone-900" />
-        한 줄 코멘트
-      </label>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label class="target-control inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-stone-700">
+          <input v-model="row.useUnifiedComment" type="checkbox" class="h-4 w-4 rounded accent-stone-900" />
+          한 줄 코멘트
+        </label>
+
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-medium text-stone-600">사진 겹침</span>
+          <div class="inline-flex gap-0.5 rounded-lg bg-stone-100 p-0.5 text-xs" role="group" aria-label="사진 겹침">
+            <button
+              v-for="opt in overlapOptions"
+              :key="opt.value"
+              type="button"
+              :aria-pressed="(row.overlapNodes ?? 'inherit') === opt.value"
+              class="target-control rounded-md px-2 py-1 font-medium transition"
+              :class="
+                (row.overlapNodes ?? 'inherit') === opt.value
+                  ? 'bg-white text-stone-900 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              "
+              @click="row.overlapNodes = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+      </div>
       <Transition name="fade-slide">
         <input
           v-if="row.useUnifiedComment"
