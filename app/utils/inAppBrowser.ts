@@ -17,6 +17,20 @@ export function isInAppBrowser(userAgent?: string): boolean {
   return IOS_DEVICE_PATTERN.test(ua) && !IOS_BROWSER_PATTERN.test(ua)
 }
 
+export function isIosDevice(userAgent?: string): boolean {
+  const ua = resolveUserAgent(userAgent)
+  if (IOS_DEVICE_PATTERN.test(ua)) return true
+  if (
+    userAgent === undefined &&
+    typeof navigator !== 'undefined' &&
+    navigator.platform === 'MacIntel' &&
+    navigator.maxTouchPoints > 1
+  ) {
+    return true
+  }
+  return false
+}
+
 export function isKakaoTalkBrowser(userAgent?: string): boolean {
   const ua = resolveUserAgent(userAgent)
   return /KAKAOTALK/i.test(ua)

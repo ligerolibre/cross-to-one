@@ -5,7 +5,7 @@ import type { PngExportResult } from '~/components/PngExportModal.vue'
 import type { ChartRow, ChartState, CropTarget, ImageCropConfig } from '~/types/chart'
 import { renderChartToCanvas } from '~/utils/canvasRenderer'
 import { createDefaultChartState, createDefaultRow, getNextParticipantName } from '~/utils/defaultState'
-import { copyTextToClipboard, isInAppBrowser } from '~/utils/inAppBrowser'
+import { copyTextToClipboard, isInAppBrowser, isIosDevice } from '~/utils/inAppBrowser'
 import { loadChartFromStorage, saveChartToStorage, serializeChartToJson } from '~/utils/storage'
 
 const state = ref<ChartState>(createDefaultChartState())
@@ -263,18 +263,38 @@ function handleCropRemove() {
   cropTarget.value = null
 }
 
+function cloneChartState(chartState: ChartState): ChartState {
+  const raw = toRaw(chartState)
+  try {
+    return structuredClone(raw)
+  } catch {
+    return JSON.parse(JSON.stringify(raw)) as ChartState
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result)
+      } else {
+        reject(new Error('이미지 변환에 실패했습니다.'))
+      }
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('이미지 변환에 실패했습니다.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 async function exportPng() {
   if (isExportingPng.value) return
   isExportingPng.value = true
 
+  const offscreen = document.createElement('canvas')
   try {
-    const offscreen = document.createElement('canvas')
-    await renderChartToCanvas(offscreen, state.value, { scale: exportScale.value })
-
-    const dataUrl = offscreen.toDataURL('image/png')
-    if (!dataUrl || dataUrl === 'data:,') {
-      throw new Error('PNG 생성에 실패했습니다.')
-    }
+    const snapshot = cloneChartState(state.value)
+    const renderResult = await renderChartToCanvas(offscreen, snapshot, { scale: exportScale.value })
 
     const blob = await new Promise<Blob | null>((resolve) =>
       offscreen.toBlob((b) => resolve(b), 'image/png'),
@@ -291,21 +311,38 @@ async function exportPng() {
     const url = URL.createObjectURL(blob)
     const filename = `cross-to-one-${exportScale.value}x-${Date.now()}.png`
     const inApp = isInAppBrowser()
+    const ios = isIosDevice()
+    const manualSaveOnly = inApp || ios
+    const dataUrl = manualSaveOnly ? await blobToDataUrl(blob).catch(() => undefined) : undefined
 
-    if (!inApp) {
+    if (!manualSaveOnly) {
       const link = document.createElement('a')
       link.href = url
       link.download = filename
+      link.style.display = 'none'
       document.body.appendChild(link)
       link.click()
-      document.body.removeChild(link)
+      setTimeout(() => {
+        link.remove()
+      }, 0)
     }
 
-    pngExportResult.value = { url, dataUrl, filename, isInAppBrowser: inApp }
-    showStatus(inApp ? '이미지 생성됨' : 'PNG 저장됨')
+    pngExportResult.value = { url, blob, dataUrl, filename, isInAppBrowser: inApp, isIos: ios }
+
+    const baseStatus = manualSaveOnly ? '이미지 생성됨' : 'PNG 저장됨'
+    if (renderResult.wasDownscaled) {
+      showStatus(`${baseStatus} (해상도 자동 조정)`)
+    } else if (renderResult.failedImagesCount > 0) {
+      showStatus(`${baseStatus} (일부 이미지 로드 실패)`)
+    } else {
+      showStatus(baseStatus)
+    }
   } catch (err) {
+    console.error('[exportPng]', err)
     showStatus(err instanceof Error ? err.message : '내보내기 오류')
   } finally {
+    offscreen.width = 0
+    offscreen.height = 0
     isExportingPng.value = false
   }
 }

@@ -6,7 +6,42 @@ export interface RenderOptions {
   scale?: number
 }
 
+export interface RenderResult {
+  requestedScale: number
+  appliedScale: number
+  wasDownscaled: boolean
+  canvasWidth: number
+  canvasHeight: number
+  failedImagesCount: number
+}
+
 const FONT_FAMILY = '"Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
+const FONT_LOAD_TIMEOUT_MS = 2500
+// Keep within iOS Safari / WebKit canvas backing-store limits (~16.7M pixels)
+const MAX_CANVAS_DIMENSION = 8192
+const MAX_CANVAS_PIXELS = 16_000_000
+
+async function ensureFontsLoaded(timeoutMs = FONT_LOAD_TIMEOUT_MS): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return
+
+  const weights = ['400 16px Pretendard', '500 21px Pretendard', '700 20px Pretendard', '800 46px Pretendard']
+  const loadTasks = Promise.allSettled([
+    document.fonts.ready,
+    ...weights.map((descriptor) => document.fonts.load(descriptor)),
+  ])
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      loadTasks,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines = 3): string[] {
   const trimmed = text.trim()
@@ -122,6 +157,15 @@ function drawPlaceholderAvatar(
   }
 
   ctx.restore()
+
+  return {
+    requestedScale,
+    appliedScale,
+    wasDownscaled,
+    canvasWidth: targetW,
+    canvasHeight: targetH,
+    failedImagesCount,
+  }
 }
 
 function drawCircleImageOrFallback(
@@ -201,6 +245,15 @@ function drawCircleImageOrFallback(
   ctx.stroke()
 
   ctx.restore()
+
+  return {
+    requestedScale,
+    appliedScale,
+    wasDownscaled,
+    canvasWidth: targetW,
+    canvasHeight: targetH,
+    failedImagesCount,
+  }
 }
 
 function drawConnector(
@@ -248,6 +301,15 @@ function drawConnector(
   }
 
   ctx.restore()
+
+  return {
+    requestedScale,
+    appliedScale,
+    wasDownscaled,
+    canvasWidth: targetW,
+    canvasHeight: targetH,
+    failedImagesCount,
+  }
 }
 
 function resolveConnectorStyle(
@@ -294,12 +356,10 @@ export async function renderChartToCanvas(
   canvas: HTMLCanvasElement,
   state: ChartState,
   options: RenderOptions = {},
-): Promise<void> {
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    await document.fonts.ready
-  }
+): Promise<RenderResult> {
+  await ensureFontsLoaded()
 
-  const scale = options.scale ?? 1
+  const requestedScale = Math.max(0.25, options.scale ?? 1)
   const width = state.style.canvasWidth || 1600
   const paddingTop = 76
   const paddingBottom = 72
@@ -314,12 +374,14 @@ export async function renderChartToCanvas(
   }
 
   const loadedImages = new Map<string, HTMLImageElement | null>()
+  let failedImagesCount = 0
   await Promise.all(
     Array.from(imageSrcs).map(async (src) => {
       try {
         const img = await loadImageElement(src)
         loadedImages.set(src, img)
       } catch {
+        failedImagesCount += 1
         loadedImages.set(src, null)
       }
     }),
@@ -327,7 +389,9 @@ export async function renderChartToCanvas(
 
   // Use a temporary 2d context for text measurement
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
+  if (!ctx) {
+    throw new Error('2D 캔버스 컨텍스트를 초기화할 수 없습니다.')
+  }
 
   // 1. Measure Header
   const titleLines = (state.header.title || '우리는 어디를 건너\n하나가 되었는가')
@@ -594,12 +658,31 @@ export async function renderChartToCanvas(
     }
   }
 
-  // 3. Resize canvas with export/DPR scale
-  canvas.width = Math.round(width * scale)
-  canvas.height = Math.round(totalHeight * scale)
+  // 3. Resize canvas with export/DPR scale, clamped to safe browser limits
+  let clampedScale = requestedScale
+  if (width * clampedScale > MAX_CANVAS_DIMENSION) {
+    clampedScale = Math.min(clampedScale, MAX_CANVAS_DIMENSION / width)
+  }
+  if (totalHeight * clampedScale > MAX_CANVAS_DIMENSION) {
+    clampedScale = Math.min(clampedScale, MAX_CANVAS_DIMENSION / totalHeight)
+  }
+  if (width * totalHeight * clampedScale * clampedScale > MAX_CANVAS_PIXELS) {
+    clampedScale = Math.min(clampedScale, Math.sqrt(MAX_CANVAS_PIXELS / (width * totalHeight)))
+  }
+
+  const targetW = Math.max(1, Math.floor(width * clampedScale))
+  const targetH = Math.max(1, Math.floor(totalHeight * clampedScale))
+  const appliedScale = Math.min(targetW / width, targetH / totalHeight)
+  const wasDownscaled = appliedScale < requestedScale - 0.01
+
+  canvas.width = targetW
+  canvas.height = targetH
+  if (canvas.width === 0 || canvas.height === 0) {
+    throw new Error('캔버스 크기를 할당할 수 없습니다.')
+  }
 
   ctx.save()
-  ctx.scale(scale, scale)
+  ctx.scale(appliedScale, appliedScale)
 
   // 4. Background
   ctx.fillStyle = state.style.backgroundColor || '#FAF8F5'
@@ -758,4 +841,13 @@ export async function renderChartToCanvas(
   }
 
   ctx.restore()
+
+  return {
+    requestedScale,
+    appliedScale,
+    wasDownscaled,
+    canvasWidth: targetW,
+    canvasHeight: targetH,
+    failedImagesCount,
+  }
 }
