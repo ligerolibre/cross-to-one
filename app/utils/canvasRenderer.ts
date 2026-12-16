@@ -157,15 +157,6 @@ function drawPlaceholderAvatar(
   }
 
   ctx.restore()
-
-  return {
-    requestedScale,
-    appliedScale,
-    wasDownscaled,
-    canvasWidth: targetW,
-    canvasHeight: targetH,
-    failedImagesCount,
-  }
 }
 
 function drawCircleImageOrFallback(
@@ -245,15 +236,6 @@ function drawCircleImageOrFallback(
   ctx.stroke()
 
   ctx.restore()
-
-  return {
-    requestedScale,
-    appliedScale,
-    wasDownscaled,
-    canvasWidth: targetW,
-    canvasHeight: targetH,
-    failedImagesCount,
-  }
 }
 
 function drawConnector(
@@ -301,15 +283,6 @@ function drawConnector(
   }
 
   ctx.restore()
-
-  return {
-    requestedScale,
-    appliedScale,
-    wasDownscaled,
-    canvasWidth: targetW,
-    canvasHeight: targetH,
-    failedImagesCount,
-  }
 }
 
 function resolveConnectorStyle(
